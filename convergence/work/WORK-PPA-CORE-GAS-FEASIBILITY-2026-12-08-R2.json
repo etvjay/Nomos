@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0.0",
+  "workId": "WORK-PPA-CORE-GAS-FEASIBILITY-2026-12-08-R2",
+  "baseCommit": "2e690e76082a5b8bcb3bef5f6e40e68dbeb8ad2f",
+  "lane": "primitive",
+  "targets": [
+    "ppa-core"
+  ],
+  "allowedPaths": [
+    "primitives/ppa-core/implementations/genlayer/ppa_core.py",
+    "primitives/ppa-core/implementations/genlayer/tests/**",
+    "convergence/work/WORK-PPA-CORE-GAS-FEASIBILITY-2026-12-08-R2.json",
+    "convergence/reports/ppa-core-gas-feasibility-r2.md"
+  ],
+  "changeClass": "PATCH",
+  "authorityFingerprint": "sha256:4543a62c7afc4778a3b9d89be69e16a1b37fb7a5ccc3902e7d9711d0ee7a3a8e",
+  "capabilityVersion": "0.1.0",
+  "publicInterfaceMutationAllowed": false,
+  "dependencies": [
+    "WORK-PPA-EXTENSIONS-2026-12-08-R1"
+  ],
+  "acceptanceGates": [
+    "python tools/nomos_lint.py",
+    "python tools/nomos_converge.py check",
+    "python tools/nomos_converge.py fingerprint ppa-core",
+    "/tmp/ppa-genlayer-v04/bin/genvm-lint check primitives/ppa-core/implementations/genlayer/ppa_core.py",
+    "/tmp/ppa-genlayer-v04/bin/python -m pytest primitives/ppa-core/implementations/genlayer/tests/ -q",
+    "GENVM_VERSION=v0.6.0-rc14 /tmp/ppa-genlayer-v04/bin/python tools/nomos_run_vectors.py primitives/ppa-core/implementations/genlayer/ppa_core.py --vectors primitives/ppa-core/vectors/v0.1.json",
+    "Run tests/split/test_ppa_split_cross_contract.py against the isolated patched GLSim overlay at 127.0.0.1:4001; do not touch 127.0.0.1:4000",
+    "Run the four-request controlled matrix from the approved R2 plan using one fresh fee quote, current genlayer-py==0.19.2, current testnet_bradbury preset, and only the current source, pre-helper v0.4 source, or the chainId transport variant",
+    "All estimate requests block eth_send*, do not sign or broadcast, do not log calldata, and disclose source only to the configured RPC provider",
+    "Run a fresh final source-hash-bound Core estimate through the approved pinned _prepare_transaction profile; require gas <= 16,773,925",
+    "No Core public interface, storage schema, authority, or observable behavior changes; no deployment or remote state change"
+  ],
+  "status": {
+    "state": "FROZEN",
+    "frozenAt": "2026-12-08",
+    "rule": "Acceptance gates and allowed paths are frozen before implementation. Changes may proceed only within this contract. No live deployment is authorized."
+  },
+  "notes": "R2 is Core-only and based on the immutable R1 cap of 16,773,925. Current baseline source at the base commit is 19,961 bytes, SHA-256 a50ccb39191be35770a5daecb34c3afbe67acb7736af21f3f61b3a8439ccdecc; its latest fresh estimate is 17,806,268. Both diagnostic and final profiles use genlayer-py==0.19.2, _prepare_transaction, chain ID 4221, the current testnet_bradbury endpoint https://rpc.testnet-chain.genlayer.com, the sender in the previously authorized R1 estimator, and fee inputs leader allocation 100, validator allocation 200, zero appeal rounds, and rotations [0]. The diagnostic matrix uses one fresh fee quote; read nonce and base-fee data once, select one valid_until, and reuse them with the same sender, recipient, value, fee fields, SDK, endpoint, chain, and runner. The final binding estimate instead obtains a fresh quote and current transaction fields. The four-request matrix compares (1) current source with hex chainId 0x107d, (2) the identical transaction with only chainId changed to integer 4221, (3) the pre-helper v0.4 Core source from commit b3caae90ae09130e6009e13140afbf2ab7362ae6 with SHA-256 be5da4910c502c03070c7dd55dc74f97842da930cff428f4278cc6cdcb77a37b and 20,167 bytes, and (4) a repeat of row 1. Do not vary SDK, ABI/preset, endpoint, runner, or fee inputs in R2. The only eligible source optimization is one semantics-preserving factoring of overlapping validation in execute_proposal and _settle, preserving caller-specific precedence, outcomes, storage effects, and daily-window behavior. If the diagnostic or tests do not support that candidate, or if its fresh estimate remains above the cap, report BLOCKED and stop; do not widen scope. R1, the historical monolith, PPA custody, Adapter, feature modules, adjudication producer, and examples/yellow-ppa-integration remain unchanged. No deployment, signature, eth_send*, or remote state change is authorized. The plan is docs/superpowers/plans/2026-12-08-ppa-core-gas-feasibility-r2.md."
+}
