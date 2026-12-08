@@ -350,6 +350,13 @@ class PPACore(gl.contract.Contract):
         self._record(pid, rec)
         return rec
 
+    def _reject_proposal(self, p, caller, reason, extra=None):
+        return self._consequence(
+            p.get('proposal_id', ''), p.get('decision_id', ''),
+            p.get('payment_id', ''), caller, reason, p.get('amount', ''),
+            p.get('to', ''), p.get('policy_version', ''), 'REJECTED',
+            extra or {})
+
     @gl.public.write
     def execute_proposal(self, proposal_json: str) -> typing.Any:
         caller = self._norm(self._sender())
@@ -364,44 +371,43 @@ class PPACore(gl.contract.Contract):
         exp = p.get('expires_at', '')
         raw = self.adapters.get(caller)
         if not raw:
-            r = self._consequence(pid, did, pay, caller, _E0, amt, to, pv, 'REJECTED', {})
-            return r
+            return self._reject_proposal(p, caller, _E0)
         arec = json.loads(raw)
         if arec.get('status') != 'ACTIVE':
-            return self._consequence(pid, did, pay, caller, 'REJECTED_ADAPTER_REVOKED', amt, to, pv, 'REJECTED', {})
+            return self._reject_proposal(p, caller, 'REJECTED_ADAPTER_REVOKED')
         if _ts(_now_iso()) >= _ts(arec['expires_at']):
-            return self._consequence(pid, did, pay, caller, 'REJECTED_EXPIRED', amt, to, pv, 'REJECTED', {})
+            return self._reject_proposal(p, caller, 'REJECTED_EXPIRED')
         if not _valid_id(pid) or not _valid_id(did) or not _valid_id(pay):
-            return self._consequence(pid, did, pay, caller, 'REJECTED_PROPOSAL_REPLAY', amt, to, pv, 'REJECTED', {})
+            return self._reject_proposal(p, caller, 'REJECTED_PROPOSAL_REPLAY')
         if self.consequences.get(pid):
             return json.loads(self.consequences[pid])
         if not exp or _ts(_now_iso()) >= _ts(exp):
-            return self._consequence(pid, did, pay, caller, 'REJECTED_EXPIRED', amt, to, pv, 'REJECTED', {'expires_at': exp})
+            return self._reject_proposal(p, caller, 'REJECTED_EXPIRED', {'expires_at': exp})
         if not _valid_addr(to):
-            return self._consequence(pid, did, pay, caller, 'REJECTED_RECIPIENT', amt, to, pv, 'REJECTED', {})
+            return self._reject_proposal(p, caller, 'REJECTED_RECIPIENT')
         if not amt.isdigit() or int(amt) <= 0:
-            return self._consequence(pid, did, pay, caller, 'REJECTED_AMOUNT', amt, to, pv, 'REJECTED', {})
+            return self._reject_proposal(p, caller, 'REJECTED_AMOUNT')
         acc = self.accounts.get(acct)
         if not acc:
-            return self._consequence(pid, did, pay, caller, 'REJECTED_POLICY', amt, to, pv, 'REJECTED', {'detail': 'NO_ACCOUNT'})
+            return self._reject_proposal(p, caller, 'REJECTED_POLICY', {'detail': 'NO_ACCOUNT'})
         rec = json.loads(acc)
         if rec['status'] != 'ACTIVE':
-            return self._consequence(pid, did, pay, caller, 'REJECTED_POLICY', amt, to, pv, 'REJECTED', {'detail': 'ACCOUNT_NOT_ACTIVE'})
+            return self._reject_proposal(p, caller, 'REJECTED_POLICY', {'detail': 'ACCOUNT_NOT_ACTIVE'})
         if rec['rules'].get('policy_version', pv) != pv:
-            return self._consequence(pid, did, pay, caller, 'REJECTED_POLICY', amt, to, pv, 'REJECTED', {'detail': 'POLICY_VERSION_DRIFT'})
+            return self._reject_proposal(p, caller, 'REJECTED_POLICY', {'detail': 'POLICY_VERSION_DRIFT'})
         allow = [a.lower().replace('0x', '') for a in rec['rules'].get('allowlist', [])]
         if allow and to.lower().replace('0x', '') not in allow:
-            return self._consequence(pid, did, pay, caller, 'REJECTED_RECIPIENT', amt, to, pv, 'REJECTED', {'detail': 'NOT_ALLOWLISTED'})
+            return self._reject_proposal(p, caller, 'REJECTED_RECIPIENT', {'detail': 'NOT_ALLOWLISTED'})
         if int(amt) > int(rec['rules']['per_tx_limit']):
-            return self._consequence(pid, did, pay, caller, 'REJECTED_AMOUNT', amt, to, pv, 'REJECTED', {'detail': 'PER_TX_LIMIT'})
+            return self._reject_proposal(p, caller, 'REJECTED_AMOUNT', {'detail': 'PER_TX_LIMIT'})
         prior = self.payments.get(pay)
         if prior and json.loads(prior)['status'] != 'DENIED':
-            return self._consequence(pid, did, pay, caller, 'REJECTED_REPLAY', amt, to, pv, 'REJECTED', {'detail': 'PAYMENT_ID_EXISTS'})
+            return self._reject_proposal(p, caller, 'REJECTED_REPLAY', {'detail': 'PAYMENT_ID_EXISTS'})
         reason = self._attestation_gate(rec, to)
         if reason:
-            return self._consequence(pid, did, pay, caller, 'REJECTED_ATTESTATION', amt, to, pv, 'REJECTED', {'detail': reason})
+            return self._reject_proposal(p, caller, 'REJECTED_ATTESTATION', {'detail': reason})
         if int(amt) > int(rec['balance']) - int(rec['committed']):
-            return self._consequence(pid, did, pay, caller, 'REJECTED_CAPITAL', amt, to, pv, 'REJECTED', {'detail': 'INSUFFICIENT_UNCOMMITTED'})
+            return self._reject_proposal(p, caller, 'REJECTED_CAPITAL', {'detail': 'INSUFFICIENT_UNCOMMITTED'})
         out = self._settle(acct, pay, to, amt, p.get('evidence_hash', ''), 'proposal:' + pid, 'adapter:' + caller)
         if isinstance(out, dict) and out.get('status') == 'SETTLED':
             pr = json.loads(self.payments[pay])
