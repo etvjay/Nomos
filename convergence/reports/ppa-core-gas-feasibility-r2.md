@@ -10,6 +10,11 @@ integer-chainId row was `INCONCLUSIVE` with sanitized error type
 not establish an eligible validation-factoring candidate. No Core or test
 source was changed.
 
+This is a **BLOCKED feasibility report**, not an acceptance or convergence
+receipt for the PPA extension branch. No release or acceptance claim is made
+until the unchanged R1 gas gate—fresh separate gas estimates at or below
+**16,773,925**—and the remaining R1 gates are met.
+
 The first partial attempt below remains separate evidence and is not combined
 with the authorized rerun.
 
