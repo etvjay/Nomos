@@ -1,0 +1,169 @@
+{
+  "schemaVersion": "1.0.0",
+  "primitiveId": "ppa-delegation",
+  "name": "PPA Delegation",
+  "capabilityVersion": "0.1.0",
+  "status": "IMPLEMENTING",
+  "convergenceMode": "EXACT",
+  "judgmentBoundary": "NONE",
+  "implementation": {
+    "environment": "genlayer",
+    "path": "primitives/ppa-delegation/implementations/genlayer/ppa_delegation.py",
+    "contract": "PPADelegation",
+    "runner": "v0.4.0",
+    "runnerDependency": "py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0"
+  },
+  "publicMethods": [
+    {
+      "name": "initialize",
+      "kind": "write",
+      "inputs": [{"name": "owner", "type": "address"}],
+      "output": "initialized-string",
+      "success": "initialized",
+      "errors": [
+        "PPA_DELEGATION: already initialized",
+        "PPA_DELEGATION: invalid address",
+        "PPA_DELEGATION: initializer must be owner"
+      ]
+    },
+    {
+      "name": "delegate",
+      "kind": "write",
+      "inputs": [
+        {"name": "delegation_id", "type": "string", "constraints": "1-64 characters"},
+        {"name": "principal", "type": "address"},
+        {"name": "per_tx_limit", "type": "canonical-uint256-string"},
+        {"name": "daily_limit", "type": "canonical-uint256-string"},
+        {"name": "expires_at", "type": "timezone-qualified-ISO-8601"}
+      ],
+      "output": "DELEGATED-string",
+      "success": "DELEGATED",
+      "errors": [
+        "PPA_DELEGATION: not initialized",
+        "PPA_DELEGATION: caller is not owner",
+        "PPA_DELEGATION: invalid delegation id",
+        "PPA_DELEGATION: duplicate delegation id",
+        "PPA_DELEGATION: invalid address",
+        "PPA_DELEGATION: limits must be canonical uint256 strings",
+        "PPA_DELEGATION: invalid expiry",
+        "PPA_DELEGATION: expiry must include a timezone"
+      ]
+    },
+    {
+      "name": "revoke_delegation",
+      "kind": "write",
+      "inputs": [{"name": "delegation_id", "type": "string"}],
+      "output": "REVOKED-string",
+      "success": "REVOKED",
+      "errors": [
+        "PPA_DELEGATION: not initialized",
+        "PPA_DELEGATION: caller is not owner",
+        "PPA_DELEGATION: invalid delegation id",
+        "PPA_DELEGATION: delegation not found",
+        "PPA_DELEGATION: delegation already revoked"
+      ]
+    },
+    {
+      "name": "get_delegation",
+      "kind": "view",
+      "inputs": [{"name": "delegation_id", "type": "string"}],
+      "output": {
+        "delegation_id": "string",
+        "principal": "lowercase-address-without-0x",
+        "per_tx_limit": "canonical-uint256-string",
+        "daily_limit": "canonical-uint256-string",
+        "expires_at": "timezone-qualified-ISO-8601",
+        "status": ["ACTIVE", "REVOKED", "EXPIRED"]
+      },
+      "errors": [
+        "PPA_DELEGATION: invalid delegation id",
+        "PPA_DELEGATION: delegation not found",
+        "PPA_DELEGATION: invalid expiry"
+      ]
+    },
+    {
+      "name": "get_effective_limits",
+      "kind": "view",
+      "inputs": [{"name": "principal", "type": "address"}],
+      "output": {
+        "inactive": {
+          "status": "INACTIVE",
+          "principal": "lowercase-address-without-0x"
+        },
+        "active": {
+          "status": "ACTIVE",
+          "principal": "lowercase-address-without-0x",
+          "per_tx_limit": "minimum string limit across active grants",
+          "daily_limit": "minimum string limit across active grants",
+          "grant_ids": "lexically sorted active grant ID list"
+        }
+      },
+      "errors": [
+        "PPA_DELEGATION: invalid address",
+        "PPA_DELEGATION: invalid expiry"
+      ]
+    }
+  ],
+  "stateOwnership": {
+    "owns": [
+      "owner identity",
+      "grant records (principal, per-transaction limit, daily limit, expiry)",
+      "grant revocation state",
+      "grant ID index"
+    ],
+    "doesNotOwn": [
+      "spending usage or rolling windows",
+      "balances, payments, settlement, refunds, or custody",
+      "account policy or allowlists",
+      "Core state or spend execution"
+    ],
+    "negativeBoundary": "This contract cannot move funds or account for spend. PPA Core must independently validate current effective limits and retain all payment gates."
+  },
+  "statuses": {
+    "grant": ["ACTIVE", "REVOKED", "EXPIRED"],
+    "effectiveLimits": ["ACTIVE", "INACTIVE"],
+    "expiryRule": "now >= expires_at is inactive"
+  },
+  "errors": {
+    "prefix": "PPA_DELEGATION:",
+    "authorization": [
+      "not initialized",
+      "caller is not owner",
+      "initializer must be owner"
+    ],
+    "validation": [
+      "invalid address",
+      "invalid delegation id",
+      "duplicate delegation id",
+      "limits must be canonical uint256 strings",
+      "invalid expiry",
+      "expiry must include a timezone"
+    ],
+    "records": ["delegation not found", "delegation already revoked"]
+  },
+  "vectors": ["primitives/ppa-delegation/vectors/v0.1.json"],
+  "reproduce": [
+    "genvm-lint check primitives/ppa-delegation/implementations/genlayer/ppa_delegation.py",
+    "python -m pytest primitives/ppa-delegation/implementations/genlayer/tests/test_ppa_delegation.py -q",
+    "GENVM_VERSION=v0.6.0-rc14 python tools/nomos_run_vectors.py primitives/ppa-delegation/implementations/genlayer/ppa_delegation.py --vectors primitives/ppa-delegation/vectors/v0.1.json"
+  ],
+  "composition": {
+    "consumer": "PPA Core",
+    "dependency": "Core consumes get_effective_limits(principal) as a bound only; Core owns actor authorization in context and all use accounting and settlement.",
+    "dependencyFailure": "Consumer must fail closed when the registry read is unavailable or malformed."
+  },
+  "securityAssumptions": [
+    "The initialization transaction is sent by the declared owner.",
+    "The owner's key is not compromised.",
+    "Core is independently registered to the intended Delegation contract and rechecks current grants for every action.",
+    "No local vector or direct test implies remote deployment."
+  ],
+  "unsupported": [
+    "spend usage accounting or rolling-window tracking",
+    "payment execution, settlement, refund, or balance mutation",
+    "account creation or policy administration",
+    "invoice or dispute state",
+    "contract registration or consumer authentication",
+    "LLM judgment, web requests, or nondeterministic decisions"
+  ]
+}

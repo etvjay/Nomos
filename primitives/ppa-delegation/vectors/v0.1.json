@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "0.1.0",
+  "primitive": "ppa-delegation",
+  "version": "v0.1",
+  "mode": "EXACT",
+  "sender": "0x2bd806c97f0e00af1a1fc3328fa763a9269723c8",
+  "note": "The canonical runner uses one sender per vector. Non-owner authorization is exercised by test_non_owner_cannot_grant_or_revoke; the direct test changes the actual VM sender.",
+  "vectors": [
+    {
+      "id": "ppa-delegation/owner-grant-001",
+      "description": "Owner grants bounded authority and reads its active effective limit.",
+      "actions": [
+        {"op": "initialize", "args": ["0x2bd806c97f0e00af1a1fc3328fa763a9269723c8"], "expect": "initialized"},
+        {"op": "delegate", "args": ["GRANT-1", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "100", "500", "2099-01-01T00:00:00+00:00"], "expect": "DELEGATED"},
+        {"op": "get_delegation", "args": ["GRANT-1"], "expect": {"delegation_id": "GRANT-1", "principal": "9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "per_tx_limit": "100", "daily_limit": "500", "expires_at": "2099-01-01T00:00:00+00:00", "status": "ACTIVE"}},
+        {"op": "get_effective_limits", "args": ["0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6"], "expect": {"status": "ACTIVE", "principal": "9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "per_tx_limit": "100", "daily_limit": "500", "grant_ids": ["GRANT-1"]}}
+      ]
+    },
+    {
+      "id": "ppa-delegation/invalid-grant-rejected-002",
+      "description": "An invalid principal address cannot create a grant.",
+      "actions": [
+        {"op": "initialize", "args": ["0x2bd806c97f0e00af1a1fc3328fa763a9269723c8"], "expect": "initialized"},
+        {"op": "delegate", "args": ["BAD-ADDRESS", "not-an-address", "100", "500", "2099-01-01T00:00:00+00:00"], "expect": "reject"},
+        {"op": "get_effective_limits", "args": ["0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6"], "expect": {"status": "INACTIVE", "principal": "9f6aa7364d20cf25f054ea83f3cb950317fd34b6"}}
+      ]
+    },
+    {
+      "id": "ppa-delegation/duplicate-grant-rejected-003",
+      "description": "A grant ID cannot be reused to replace its original limits.",
+      "actions": [
+        {"op": "initialize", "args": ["0x2bd806c97f0e00af1a1fc3328fa763a9269723c8"], "expect": "initialized"},
+        {"op": "delegate", "args": ["UNIQUE", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "100", "500", "2099-01-01T00:00:00+00:00"], "expect": "DELEGATED"},
+        {"op": "delegate", "args": ["UNIQUE", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "50", "100", "2099-01-01T00:00:00+00:00"], "expect": "reject"},
+        {"op": "get_delegation", "args": ["UNIQUE"], "expect": {"per_tx_limit": "100", "daily_limit": "500", "status": "ACTIVE"}}
+      ]
+    },
+    {
+      "id": "ppa-delegation/revocation-immediate-004",
+      "description": "Revocation immediately removes a grant from effective authority.",
+      "actions": [
+        {"op": "initialize", "args": ["0x2bd806c97f0e00af1a1fc3328fa763a9269723c8"], "expect": "initialized"},
+        {"op": "delegate", "args": ["REVOKE-ME", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "100", "500", "2099-01-01T00:00:00+00:00"], "expect": "DELEGATED"},
+        {"op": "revoke_delegation", "args": ["REVOKE-ME"], "expect": "REVOKED"},
+        {"op": "get_delegation", "args": ["REVOKE-ME"], "expect": {"status": "REVOKED"}},
+        {"op": "get_effective_limits", "args": ["0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6"], "expect": {"status": "INACTIVE", "principal": "9f6aa7364d20cf25f054ea83f3cb950317fd34b6"}}
+      ]
+    },
+    {
+      "id": "ppa-delegation/expired-grant-inactive-005",
+      "description": "A grant at or beyond its expiry cannot contribute authority.",
+      "actions": [
+        {"op": "initialize", "args": ["0x2bd806c97f0e00af1a1fc3328fa763a9269723c8"], "expect": "initialized"},
+        {"op": "delegate", "args": ["ALREADY-EXPIRED", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "100", "500", "2000-01-01T00:00:00+00:00"], "expect": "DELEGATED"},
+        {"op": "get_delegation", "args": ["ALREADY-EXPIRED"], "expect": {"status": "EXPIRED"}},
+        {"op": "get_effective_limits", "args": ["0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6"], "expect": {"status": "INACTIVE", "principal": "9f6aa7364d20cf25f054ea83f3cb950317fd34b6"}}
+      ]
+    },
+    {
+      "id": "ppa-delegation/overlap-forward-order-006",
+      "description": "The component-wise minimum is stable when the wider grant is first.",
+      "actions": [
+        {"op": "initialize", "args": ["0x2bd806c97f0e00af1a1fc3328fa763a9269723c8"], "expect": "initialized"},
+        {"op": "delegate", "args": ["WIDE", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "900", "5000", "2099-01-01T00:00:00+00:00"], "expect": "DELEGATED"},
+        {"op": "delegate", "args": ["NARROW", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "250", "1200", "2099-01-01T00:00:00+00:00"], "expect": "DELEGATED"},
+        {"op": "get_effective_limits", "args": ["0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6"], "expect": {"status": "ACTIVE", "principal": "9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "per_tx_limit": "250", "daily_limit": "1200", "grant_ids": ["NARROW", "WIDE"]}}
+      ]
+    },
+    {
+      "id": "ppa-delegation/overlap-reverse-order-007",
+      "description": "The component-wise minimum is stable when the narrower grant is first.",
+      "actions": [
+        {"op": "initialize", "args": ["0x2bd806c97f0e00af1a1fc3328fa763a9269723c8"], "expect": "initialized"},
+        {"op": "delegate", "args": ["NARROW", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "250", "1200", "2099-01-01T00:00:00+00:00"], "expect": "DELEGATED"},
+        {"op": "delegate", "args": ["WIDE", "0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "900", "5000", "2099-01-01T00:00:00+00:00"], "expect": "DELEGATED"},
+        {"op": "get_effective_limits", "args": ["0x9f6aa7364d20cf25f054ea83f3cb950317fd34b6"], "expect": {"status": "ACTIVE", "principal": "9f6aa7364d20cf25f054ea83f3cb950317fd34b6", "per_tx_limit": "250", "daily_limit": "1200", "grant_ids": ["NARROW", "WIDE"]}}
+      ]
+    }
+  ]
+}
