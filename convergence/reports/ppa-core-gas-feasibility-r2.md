@@ -269,3 +269,109 @@ Core, not that candidate; rows 1, 3, and 4 are above the frozen cap, and row
 2 is inconclusive. The required characterization test and Core edits were
 therefore not started. No Core or test change, candidate estimate, or
 additional RPC request was made. No gas result is inferred from source size.
+
+## Task 3 — Final verification and disposition
+
+**Status: BLOCKED.** Task 2 produced no candidate, so the final binding source
+was the unchanged current Core at dispatch base
+`0fd73c83da3177aa4d8d4bb4406a76ed652f698f`. Its SHA-256 remains
+`a50ccb39191be35770a5daecb34c3afbe67acb7736af21f3f61b3a8439ccdecc`
+(19,961 bytes); the `ppa-core` authority fingerprint remains
+`sha256:4543a62c7afc4778a3b9d89be69e16a1b37fb7a5ccc3902e7d9711d0ee7a3a8e`.
+No Core or Adapter source, tests, configuration, capability, or R1 artifact
+was changed.
+
+### Final checks
+
+| Gate | Result |
+|---|---|
+| `python tools/nomos_lint.py` | **PASS** |
+| `python tools/nomos_converge.py check` | **PASS** |
+| `python tools/nomos_converge.py fingerprint ppa-core` | **PASS** — unchanged fingerprint shown above |
+| `/tmp/ppa-genlayer-v04/bin/genvm-lint check primitives/ppa-core/implementations/genlayer/ppa_core.py` | **PASS** — 3 checks and validation |
+| Core GenLayer tests | **PASS** — 18 passed using the R2-owned localnet-only scratch config and `PYTHONPATH="$ROOT"` |
+| `GENVM_VERSION=v0.6.0-rc14 /tmp/ppa-genlayer-v04/bin/python tools/nomos_run_vectors.py primitives/ppa-core/implementations/genlayer/ppa_core.py --vectors primitives/ppa-core/vectors/v0.1.json` | **PASS** — 6/6 vectors |
+| Split cross-contract test on isolated patched GLSim `127.0.0.1:4001` | **PASS** — 23 passed in 12.32s; applies only to this patched local simulator, not unpatched GLSim or remote behavior |
+| Final source-bound estimate | **BLOCKED** — safe pre-forward guard stopped before any `eth_estimateGas` request was forwarded; no gas result |
+
+The initial direct Core pytest invocation from the repository root exited
+with the existing invalid `testnet-bradbury` chain-type configuration error.
+It was rerun successfully from the R2-owned scratch directory with its
+localnet-only `gltest.config.yaml` and `PYTHONPATH="$ROOT"`; the root config
+was not changed. The isolated `:4001` simulator was stopped after the
+integration test. It was confirmed stopped before launch and after shutdown;
+the pre-launch artifacts directory was empty. No `127.0.0.1:4000` simulator
+was started or intentionally contacted by the integration test.
+
+### Final binding estimate attempt
+
+The local guard self-test passed before the estimate harness made configured
+RPC requests: it forwarded zero calls, blocked `eth_send*`, enforced a
+one-estimate limit, checked the SDK transaction fields, and normalized the
+bound chain ID transport to `0x107d`. The binding profile was
+`genlayer-py==0.19.2`, `testnet_bradbury`, chain ID `4221`, endpoint
+`https://rpc.testnet-chain.genlayer.com`, sender
+`0x8311BfD717708d6E9c4933e80762cc4901F836BF`, with fee inputs leader
+allocation `100`, validator allocation `200`, appeal rounds `0`, and
+rotations `[0]`. The source identity was the unchanged current Core reported
+above.
+
+The one final-harness invocation exited `2` with
+`final_estimate=BLOCKED exception_type=GuardError`. The guard failed closed
+before forwarding `eth_estimateGas`; no estimate result exists. The harness
+deliberately emitted no calldata or raw provider details and stopped without
+retry. The fresh `feeValue`, nonce, and base fee were not retained in the
+guarded summary and are **NOT RECORDED**; the prior Task 1 quote
+`1000000000002588` is historical and was not reused as the final quote. No
+gas result is inferred from the diagnostic matrix, byte count, or historical
+baseline. There was no signing, transaction submission, deployment, or
+remote state change. The temporary `/tmp/ppa-r2-task3-final-estimate.py`
+harness was removed after recording the sanitized outcome.
+
+### Commands and overall R2 disposition
+
+Repository gates:
+
+```sh
+cd /home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
+python tools/nomos_lint.py
+python tools/nomos_converge.py check
+python tools/nomos_converge.py fingerprint ppa-core
+/tmp/ppa-genlayer-v04/bin/genvm-lint check primitives/ppa-core/implementations/genlayer/ppa_core.py
+```
+
+Direct test and vectors:
+
+```sh
+/tmp/ppa-genlayer-v04/bin/python -m pytest primitives/ppa-core/implementations/genlayer/tests/ -q
+ROOT=/home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
+SCRATCH="$ROOT/.superpowers/sdd/2026-12-08-ppa-core-gas-feasibility-r2/scratch"
+cd "$SCRATCH" && PYTHONPATH="$ROOT" /tmp/ppa-genlayer-v04/bin/python -m pytest "$ROOT/primitives/ppa-core/implementations/genlayer/tests/" -q
+GENVM_VERSION=v0.6.0-rc14 /tmp/ppa-genlayer-v04/bin/python tools/nomos_run_vectors.py primitives/ppa-core/implementations/genlayer/ppa_core.py --vectors primitives/ppa-core/vectors/v0.1.json
+```
+
+Isolated integration launch and test:
+
+```sh
+ROOT=/home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
+SCRATCH="$ROOT/.superpowers/sdd/2026-12-08-ppa-extensions-implementation-r1/scratch/task-3-glsim-4001"
+cd "$SCRATCH" && GENVM_VERSION=v0.6.0-rc14 PYTHONPATH="$SCRATCH/overlay" /tmp/ppa-genlayer-v04/bin/glsim --host 127.0.0.1 --port 4001 --validators 1 --no-browser
+```
+
+```sh
+ROOT=/home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
+SCRATCH="$ROOT/.superpowers/sdd/2026-12-08-ppa-extensions-implementation-r1/scratch/task-3-glsim-4001"
+cd "$SCRATCH" && GENVM_VERSION=v0.6.0-rc14 PYTHONPATH="$ROOT" /tmp/ppa-genlayer-v04/bin/python -m pytest "$ROOT/tests/split/test_ppa_split_cross_contract.py" -q
+```
+
+Final estimate and local-only guard self-test:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 /tmp/ppa-genlayer-v04/bin/python /tmp/ppa-r2-task3-final-estimate.py --self-test-only
+PYTHONDONTWRITEBYTECODE=1 /tmp/ppa-genlayer-v04/bin/python /tmp/ppa-r2-task3-final-estimate.py
+```
+
+R2 remains **BLOCKED**: Task 2 has no eligible Core candidate, and Task 3
+could not obtain the required final source-bound estimate. Keep PPA
+`IMPLEMENTING` and `deployable:false`; leave R1 unchanged; do not begin
+Tasks 4–7 or deploy. Handoff: `.superpowers/sdd/2026-12-08-ppa-core-gas-feasibility-r2/task-3-report.md`.
