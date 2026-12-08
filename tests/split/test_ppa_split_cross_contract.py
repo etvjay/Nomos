@@ -2,8 +2,13 @@
 
 This is the required fresh integration test for WORK-PPA-SPLIT-V03-2026-10-17.
 Cross-contract safety is NOT inferred from unit tests: every assertion here goes
-through the real asynchronous `emit(on='accepted')` boundary and is read back
-from Core's persisted consequence record.
+through the real GenVM v0.4 asynchronous `emit(on="decided")` boundary and is
+read back from Core's persisted consequence record.
+
+This proves only the v0.4 local implementation. Historical v0.2 evidence does
+not prove v0.4 behavior. Future Bradbury Phase 3 use requires new Core and
+Adapter deployments plus fresh Adapter registration in Core and adjudicator
+registration in the Adapter.
 
 Boundary model, evidenced by convergence/reports/CALLER-IDENTITY-SPIKE.json:
   - at Core, gl.message.sender_address is the ADAPTER
@@ -16,8 +21,10 @@ Because the boundary is NON-ATOMIC, every negative case mutates Core-owned state
 Core revalidates rather than trusting the Adapter.
 
 Run:
-    source ~/nomos-venv312/bin/activate
-    python -m pytest tests/split/ -q
+    ROOT=/home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
+    SCRATCH="$ROOT/.superpowers/sdd/2026-12-08-ppa-extensions-implementation-r1/scratch"
+    cd "$SCRATCH"
+    PYTHONPATH="$ROOT" /tmp/ppa-genlayer-v04/bin/python -m pytest "$ROOT/tests/split/test_ppa_split_cross_contract.py" -q
 """
 import json
 import time

@@ -1,24 +1,26 @@
-# {
-#   "Seq": [
-#     { "Depends": "py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6" }
-#   ]
-# }
+# v0.4.0
+# { "Depends": "py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0" }
 
 import json
 import typing
-from genlayer import *
+from datetime import datetime, timezone
+
+import genlayer as gl
+from genlayer.storage import TreeMap
+from genlayer.types import *
 _E0 = 'REJECTED_CALLER_NOT_REGISTERED_ADAPTER'
 
-def _now_iso():
-    dt = getattr(gl.message, 'datetime', None)
-    if dt:
-        return dt
-    return gl.message_raw['datetime']
+def _now_iso() -> str:
+    now = gl.message.datetime
+    if isinstance(now, datetime):
+        if now.tzinfo is None or now.utcoffset() is None:
+            now = now.replace(tzinfo=timezone.utc)
+        return now.astimezone(timezone.utc).isoformat()
+    return str(now)
 
-def _ts(iso):
-    import datetime
+def _ts(iso: str) -> int:
     txt = iso.strip().replace('Z', '+00:00')
-    return int(datetime.datetime.fromisoformat(txt).timestamp())
+    return int(datetime.fromisoformat(txt).timestamp())
 
 def _valid_addr(a):
     return isinstance(a, str) and a.startswith('0x') and (len(a) == 42)
@@ -26,7 +28,7 @@ def _valid_addr(a):
 def _valid_id(i):
     return isinstance(i, str) and 0 < len(i) <= 64
 
-class PPACore(gl.Contract):
+class PPACore(gl.contract.Contract):
     meta: TreeMap[str, str]
     accounts: TreeMap[str, str]
     payments: TreeMap[str, str]
@@ -40,9 +42,9 @@ class PPACore(gl.Contract):
     @gl.public.write
     def initialize(self, owner: str) -> str:
         if self.meta.get('owner'):
-            raise ValueError('PPA: already initialized')
+            raise gl.vm.UserError('PPA: already initialized')
         if not _valid_addr(owner):
-            raise ValueError('PPA: invalid owner address')
+            raise gl.vm.UserError('PPA: invalid owner address')
         self.meta['owner'] = self._norm(owner)
         self.meta['created'] = _now_iso()
         return 'initialized'
@@ -55,13 +57,13 @@ class PPACore(gl.Contract):
 
     def _assert_owner(self):
         if self._sender() != self._norm(self.meta.get('owner')):
-            raise ValueError('PPA: caller is not the account owner')
+            raise gl.vm.UserError('PPA: caller is not the account owner')
 
     def _resolve_actor(self, account_id=''):
         sender = self._sender()
         if sender == self._norm(self.meta.get('owner')):
             return 'owner'
-        raise ValueError('PPA: caller has no authority on this account')
+        raise gl.vm.UserError('PPA: caller has no authority on this account')
 
     def _delegate_limits(self):
         return None
@@ -70,13 +72,13 @@ class PPACore(gl.Contract):
     def create_account(self, account_id: str, rules_json: str) -> str:
         self._assert_owner()
         if not _valid_id(account_id):
-            raise ValueError('PPA: invalid account id')
+            raise gl.vm.UserError('PPA: invalid account id')
         if self.accounts.get(account_id):
-            raise ValueError('PPA: account id exists')
+            raise gl.vm.UserError('PPA: account id exists')
         rules = json.loads(rules_json)
         for req in ('daily_limit', 'per_tx_limit', 'currency'):
             if req not in rules:
-                raise ValueError(f'PPA: rules missing {req}')
+                raise gl.vm.UserError(f'PPA: rules missing {req}')
         rec = {'account_id': account_id, 'rules': rules, 'balance': '0', 'committed': '0', 'daily_spent': '0', 'daily_window_start': _now_iso(), 'status': 'ACTIVE', 'created': _now_iso()}
         self.accounts[account_id] = json.dumps(rec)
         return 'account_created'
@@ -96,7 +98,7 @@ class PPACore(gl.Contract):
     def _get_account(self, account_id):
         raw = self.accounts.get(account_id)
         if not raw:
-            raise ValueError('PPA: account not found')
+            raise gl.vm.UserError('PPA: account not found')
         return json.loads(raw)
 
     @gl.public.write
@@ -104,9 +106,9 @@ class PPACore(gl.Contract):
         self._resolve_actor()
         rec = self._get_account(account_id)
         if rec['status'] != 'ACTIVE':
-            raise ValueError('PPA: account not active')
+            raise gl.vm.UserError('PPA: account not active')
         if not amount.isdigit() or int(amount) <= 0:
-            raise ValueError('PPA: invalid amount')
+            raise gl.vm.UserError('PPA: invalid amount')
         rec['balance'] = str(int(rec['balance']) + int(amount))
         self.accounts[account_id] = json.dumps(rec)
         return 'deposited'
@@ -117,7 +119,7 @@ class PPACore(gl.Contract):
         rec = self._get_account(account_id)
         available = int(rec['balance']) - int(rec['committed'])
         if int(amount) > available:
-            raise ValueError('PPA: insufficient uncommitted balance')
+            raise gl.vm.UserError('PPA: insufficient uncommitted balance')
         rec['balance'] = str(int(rec['balance']) - int(amount))
         self.accounts[account_id] = json.dumps(rec)
         return 'withdrawn'
@@ -130,14 +132,14 @@ class PPACore(gl.Contract):
     def _settle(self, account_id, payment_id: str, to: str, amount: str, evidence_hash: str, memo: str, actor: str):
         rec = self._get_account(account_id)
         if rec['status'] != 'ACTIVE':
-            raise ValueError('PPA: account not active')
+            raise gl.vm.UserError('PPA: account not active')
         prior = self.payments.get(payment_id)
         if prior and json.loads(prior)['status'] != 'DENIED':
-            raise ValueError('PPA: payment id exists')
+            raise gl.vm.UserError('PPA: payment id exists')
         if not _valid_addr(to):
-            raise ValueError('PPA: invalid recipient')
+            raise gl.vm.UserError('PPA: invalid recipient')
         if not amount.isdigit() or int(amount) <= 0:
-            raise ValueError('PPA: invalid amount')
+            raise gl.vm.UserError('PPA: invalid amount')
         rules = rec['rules']
         allowlist = [a.lower().replace('0x', '') for a in rules.get('allowlist', [])]
         if allowlist and to.lower().replace('0x', '') not in allowlist:
@@ -174,7 +176,7 @@ class PPACore(gl.Contract):
     def get_payment(self, payment_id: str) -> typing.Any:
         raw = self.payments.get(payment_id)
         if not raw:
-            raise ValueError('PPA: payment not found')
+            raise gl.vm.UserError('PPA: payment not found')
         return json.loads(raw)
 
     def _deny(self, payment_id, account_id, reason):
@@ -195,25 +197,25 @@ class PPACore(gl.Contract):
     def register_attestation(self, attestation_id: str, attestation_json: str) -> str:
         self._assert_owner()
         if not _valid_id(attestation_id) or self.attestations.get(attestation_id):
-            raise ValueError('PPA: invalid or duplicate attestation id')
+            raise gl.vm.UserError('PPA: invalid or duplicate attestation id')
         data = json.loads(attestation_json)
         if not isinstance(data, dict) or set(data.keys()) != set(self.ATTESTATION_FIELDS):
-            raise ValueError('PPA: attestation schema violation (fixed fields only, no PII)')
+            raise gl.vm.UserError('PPA: attestation schema violation (fixed fields only, no PII)')
         if not _valid_addr(data['subject']) or not _valid_addr(data['issuer']):
-            raise ValueError('PPA: attestation subject/issuer must be valid addresses')
+            raise gl.vm.UserError('PPA: attestation subject/issuer must be valid addresses')
         if data['status'] not in ('VALID', 'REVOKED'):
-            raise ValueError('PPA: attestation status must be VALID or REVOKED')
+            raise gl.vm.UserError('PPA: attestation status must be VALID or REVOKED')
         for f in ('issued_at', 'expires_at'):
             if not isinstance(data[f], str):
-                raise ValueError(f'PPA: attestation {f} must be an ISO timestamp string')
+                raise gl.vm.UserError(f'PPA: attestation {f} must be an ISO timestamp string')
         issued = _ts(data['issued_at'])
         expires = _ts(data['expires_at'])
         if issued > expires:
-            raise ValueError('PPA: attestation expires_at precedes issued_at')
+            raise gl.vm.UserError('PPA: attestation expires_at precedes issued_at')
         if not isinstance(data['evidence_hash'], str) or not 0 < len(data['evidence_hash']) <= 128:
-            raise ValueError('PPA: attestation evidence_hash required (1..128 chars)')
+            raise gl.vm.UserError('PPA: attestation evidence_hash required (1..128 chars)')
         if not isinstance(data['policy_version'], str) or not 0 < len(data['policy_version']) <= 64:
-            raise ValueError('PPA: attestation policy_version required (1..64 chars)')
+            raise gl.vm.UserError('PPA: attestation policy_version required (1..64 chars)')
         rec = {'attestation_id': attestation_id, 'subject': self._norm(data['subject']), 'issuer': self._norm(data['issuer']), 'status': data['status'], 'issued_at': data['issued_at'], 'expires_at': data['expires_at'], 'evidence_hash': data['evidence_hash'], 'policy_version': data['policy_version'], 'created': _now_iso()}
         self.attestations[attestation_id] = json.dumps(rec)
         return 'attestation_registered'
@@ -223,7 +225,7 @@ class PPACore(gl.Contract):
         self._assert_owner()
         raw = self.attestations.get(attestation_id)
         if not raw:
-            raise ValueError('PPA: attestation not found')
+            raise gl.vm.UserError('PPA: attestation not found')
         rec = json.loads(raw)
         rec['status'] = 'REVOKED'
         rec['revoked'] = _now_iso()
@@ -234,7 +236,7 @@ class PPACore(gl.Contract):
     def get_attestation(self, attestation_id: str) -> typing.Any:
         raw = self.attestations.get(attestation_id)
         if not raw:
-            raise ValueError('PPA: attestation not found')
+            raise gl.vm.UserError('PPA: attestation not found')
         return json.loads(raw)
 
     def _attestation_gate(self, rec, to):
@@ -315,7 +317,7 @@ class PPACore(gl.Contract):
     def get_adapter(self, adapter_address: str) -> typing.Any:
         raw = self.adapters.get(self._norm(adapter_address))
         if not raw:
-            raise ValueError('PPA Core: adapter not registered')
+            raise gl.vm.UserError('PPA Core: adapter not registered')
         return json.loads(raw)
 
     @gl.public.write
@@ -413,5 +415,5 @@ class PPACore(gl.Contract):
     def get_consequence(self, proposal_id: str) -> typing.Any:
         raw = self.consequences.get(proposal_id)
         if not raw:
-            raise ValueError('PPA Core: no consequence recorded')
+            raise gl.vm.UserError('PPA Core: no consequence recorded')
         return json.loads(raw)
