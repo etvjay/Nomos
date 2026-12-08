@@ -65,22 +65,57 @@ The task toolchain is `genlayer-test==0.30.2`, `genlayer-py==0.19.2`, and
 /tmp/ppa-genlayer-v04/bin/python tools/nomos_run_vectors.py primitives/ppa-core/implementations/genlayer/ppa_core.py --vectors primitives/ppa-core/vectors/v0.1.json --base "$PWD"
 ```
 
-Direct tests and the cross-contract test use the task's localnet-only scratch
-config, so run them from its directory without changing or restarting GLSim:
+Run direct tests from the task's localnet-only scratch config directory:
 
 ```sh
 ROOT=/home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
 SCRATCH="$ROOT/.superpowers/sdd/2026-12-08-ppa-extensions-implementation-r1/scratch"
 cd "$SCRATCH"
 PYTHONPATH="$ROOT" /tmp/ppa-genlayer-v04/bin/python -m pytest "$ROOT/primitives/ppa-core/implementations/genlayer/tests/test_runtime_migration.py" -q
-PYTHONPATH="$ROOT" /tmp/ppa-genlayer-v04/bin/python -m pytest "$ROOT/tests/split/test_ppa_split_cross_contract.py" -q
 ```
 
-The cross-contract test requires the existing local GLSim at `127.0.0.1:4000`.
-The v0.2 historical evidence does not prove v0.4 behavior. Any future Bradbury
-Phase 3 use requires fresh Core and Adapter deployments and fresh Adapter
-registration in Core; configure/register all other component addresses anew.
-No live deployment or remote state change is authorized by this implementation.
+### Cross-contract test on the isolated local simulator
+
+The reported cross-contract result is **23 passed in 11.19s** on GLSim at
+`127.0.0.1:4001`, started with `GENVM_VERSION=v0.6.0-rc14` and the localnet
+config at
+`.superpowers/sdd/2026-12-08-ppa-extensions-implementation-r1/scratch/task-3-glsim-4001/gltest.config.yaml`.
+The test uses an isolated copy of the installed GLSim package under
+`scratch/task-3-glsim-4001/overlay/glsim/`. That overlay contains only these
+method-key compatibility fallbacks:
+
+- `server.py`: `_rpc_gen_call` and `_rpc_sim_call_sdk` read
+  `cd.get("", cd.get("method"))`.
+- `engine.py`: `call_from_calldata` reads `cd.get("", cd.get("method"))`.
+- `engine.py`: `_handle_post_in_contract` reads
+  `calldata_obj.get("", calldata_obj.get("method"))`.
+
+Keep these changes in the scratch copy; do not patch the installed GLSim
+package. Leave the existing `127.0.0.1:4000` service untouched. Start the
+isolated simulator in its own terminal:
+
+```sh
+ROOT=/home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
+SCRATCH="$ROOT/.superpowers/sdd/2026-12-08-ppa-extensions-implementation-r1/scratch/task-3-glsim-4001"
+cd "$SCRATCH" && GENVM_VERSION=v0.6.0-rc14 PYTHONPATH="$SCRATCH/overlay" /tmp/ppa-genlayer-v04/bin/glsim --host 127.0.0.1 --port 4001 --validators 1 --no-browser
+```
+
+In a second terminal, run the cross-contract suite:
+
+```sh
+ROOT=/home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
+SCRATCH="$ROOT/.superpowers/sdd/2026-12-08-ppa-extensions-implementation-r1/scratch/task-3-glsim-4001"
+cd "$SCRATCH" && GENVM_VERSION=v0.6.0-rc14 PYTHONPATH="$ROOT" /tmp/ppa-genlayer-v04/bin/python -m pytest "$ROOT/tests/split/test_ppa_split_cross_contract.py" -q
+```
+
+This result verifies the suite only through the patched local compatibility
+overlay. It does not verify the unpatched installed GLSim or remote GenLayer /
+Bradbury behavior. Stop only the `:4001` simulator process started for the
+test. Historical v0.2 evidence does not prove v0.4 behavior. Any future
+Bradbury Phase 3 use requires fresh Core and Adapter deployments and fresh
+Adapter registration in Core; configure/register all other component
+addresses anew. No live deployment or remote state change is authorized by
+this implementation.
 
 ## Unsupported
 
