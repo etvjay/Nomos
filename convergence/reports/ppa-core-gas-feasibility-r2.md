@@ -260,3 +260,12 @@ the results above. No Core lint, tests, vectors, or acceptance gates were
 run because source and tests were unchanged. The temporary harness was
 removed after updating this report. The Work Contracts, approved plan, Core
 source/tests, R1 workspace, and `docs/superpowers/` were not modified.
+
+## Task 2 — Candidate support decision
+
+**BLOCKED.** The authorized matrix does not support the only eligible
+validation-factoring candidate: row 3 estimates the historical pre-helper
+Core, not that candidate; rows 1, 3, and 4 are above the frozen cap, and row
+2 is inconclusive. The required characterization test and Core edits were
+therefore not started. No Core or test change, candidate estimate, or
+additional RPC request was made. No gas result is inferred from source size.
