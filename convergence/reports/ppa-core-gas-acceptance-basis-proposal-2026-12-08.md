@@ -111,24 +111,15 @@ Frozen baseline recorded before Task 2 in
 - `ppa-core` fingerprint:
   `sha256:4543a62c7afc4778a3b9d89be69e16a1b37fb7a5ccc3902e7d9711d0ee7a3a8e`.
 
-The hashes and fingerprint were recomputed and matched that baseline before
-writing this report. The exact command was:
+The checks below are repository-consistency and integrity checks only. They
+are **not PPA acceptance evidence** and do not establish that R1 or R2 passed
+its acceptance gates. The recorded hashes and fingerprint match the frozen
+baseline above.
 
-```sh
-cd /home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
-sha256sum convergence/work/WORK-PPA-EXTENSIONS-2026-12-08-R1.json convergence/work/WORK-PPA-CORE-GAS-FEASIBILITY-2026-12-08-R2.json
-python tools/nomos_converge.py fingerprint ppa-core
-```
-
-Required local checks:
-
-```sh
-cd /home/ubuntu/nomos/.worktrees/ppa-extensions-2026-12-08
-python tools/nomos_lint.py
-python tools/nomos_converge.py check
-python -m json.tool convergence/work/WORK-PPA-CORE-GAS-ACCEPTANCE-BASIS-2026-12-08.json
-git diff --check
-```
-
-Results are recorded in the Task 2 handoff report
-`.superpowers/sdd/2026-12-08-ppa-gas-acceptance-basis/task-2-report.md`.
+| Check | Exact command | Observed result |
+|---|---|---|
+| Nomos lint | `python tools/nomos_lint.py` | **PASS**, exit 0 — `NOMOS-LINT PASS: constitutional, capability, convergence and GenLayer contracts are consistent` |
+| Convergence consistency | `python tools/nomos_converge.py check` | **PASS**, exit 0 — `NOMOS-CONVERGE PASS: portable capability and convergence contracts are internally consistent` |
+| Frozen acceptance-basis contract JSON | `python -m json.tool convergence/work/WORK-PPA-CORE-GAS-ACCEPTANCE-BASIS-2026-12-08.json` | **PASS**, exit 0 — valid JSON formatted to stdout |
+| Whitespace check | `git diff --check` | **PASS**, exit 0 — no whitespace errors |
+| R1/R2 Work Contract SHA-256 and `ppa-core` fingerprint | `sha256sum convergence/work/WORK-PPA-EXTENSIONS-2026-12-08-R1.json convergence/work/WORK-PPA-CORE-GAS-FEASIBILITY-2026-12-08-R2.json && python tools/nomos_converge.py fingerprint ppa-core` | **PASS**, exit 0 — R1 `0c289f6548b2aa90018276b3afe7abb2096f7f745d7e63921d809fb71cc1f035`; R2 `7d3d2ac3270a4dc3b97d0a00c784bd69cdac70e01c74f19af27a190e2754c668`; fingerprint `sha256:4543a62c7afc4778a3b9d89be69e16a1b37fb7a5ccc3902e7d9711d0ee7a3a8e` |
